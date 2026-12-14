@@ -117,6 +117,16 @@ body.cardopen #credit{opacity:0}
 @keyframes ping{from{transform:scale(1);opacity:.8}to{transform:scale(1.35,1.9);opacity:0}}
 .note{margin-top:26px;font-size:11px;color:var(--dim);letter-spacing:.1em}
 
+#vignette{transition:opacity 3s ease}
+body.finale #vignette{opacity:.25}
+#flash{position:fixed;inset:0;z-index:7;background:#fff;opacity:0;pointer-events:none}
+#flash.go{animation:flash 1.8s ease-out}
+@keyframes flash{0%{opacity:0}16%{opacity:.6}100%{opacity:0}}
+#banner{position:fixed;left:50%;top:50%;z-index:8;transform:translate(-50%,-50%) scale(.9);padding:22px 44px;border-radius:18px;
+  background:rgba(6,14,30,.82);border:1px solid rgba(200,232,255,.5);box-shadow:0 0 50px rgba(170,220,255,.5);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-size:clamp(20px,4.6vw,30px);letter-spacing:.14em;font-weight:700;
+  white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .8s ease,transform .8s cubic-bezier(.2,.9,.25,1.06)}
+#banner.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
 #toast{position:fixed;left:50%;top:70px;z-index:6;max-width:min(520px,calc(100vw - 40px));transform:translate(-50%,-10px);
   padding:12px 22px;border-radius:24px;background:rgba(6,14,30,.82);border:1px solid var(--line);text-wrap:balance;
   font-size:13px;letter-spacing:.08em;line-height:1.7;text-align:center;opacity:0;pointer-events:none;
@@ -161,6 +171,8 @@ body.cardopen #credit{opacity:0}
   </div>
 </div>
 
+<div id="flash"></div>
+<div id="banner">全ての情報を見つけた</div>
 <div id="toast"></div>
 <div id="credit">地図：© OpenStreetMap contributors をもとに作成</div>
 <div id="editBox"></div>
@@ -193,6 +205,7 @@ let tween = null;
 let imgReady = false, started = false, startAt = 0;
 let activeSpot = null, hoverSpot = null;
 let fogA = 0.94;
+let finale = false, pendingFinale = false;
 const ripples = [];
 let waterMask = null, waveC = null, waveX = null;
 
@@ -497,7 +510,8 @@ function update(dt, now) {
     cam.cy = lerp(tween.from.cy, tween.to.cy, e);
     if (k >= 1) tween = null;
   }
-  fogA += ((started ? .82 : .94) - fogA) * (1 - Math.exp(-dt * 1.2));
+  // 霧：開始後は暗め(.92)。全部見つけたら 0 まで晴れて画面全体が明るくなる
+  fogA += ((finale ? 0 : (started ? .92 : .94)) - fogA) * (1 - Math.exp(-dt * (finale ? .8 : 1.2)));
   for (const sp of SPOTS) {
     sp.vis = started ? easeOutBack(clamp((now - sp.appearAt) / 650, 0, 1)) : 0;
     if (sp.vis > 0 && !sp.appeared) { sp.appeared = true; ripple(sp.x, sp.y, false, now); }
@@ -577,7 +591,7 @@ function openSpot(sp) {
   const wasOpen = card.classList.contains('open');
   const now = performance.now();
   activeSpot = sp;
-  if (!sp.found) { sp.found = true; updateCount(); }
+  if (!sp.found) { sp.found = true; updateCount(); if (found() === N) pendingFinale = true; }
   ripple(sp.x, sp.y, true, now);
   closeList();
   const p = plan(sp);
@@ -610,7 +624,17 @@ function dismissCard() {                                 // カードだけ閉�
   card.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('cardopen');
   clearInterval(typeTimer); clearTimeout(typeDelay);
+  if (pendingFinale) { pendingFinale = false; setTimeout(startFinale, 700); }
   return true;
+}
+function startFinale() {
+  if (finale) return;
+  finale = true;
+  document.body.classList.add('finale');
+  SPOTS.forEach((sp, i) => setTimeout(() => ripple(sp.x, sp.y, true, performance.now()), i * 150));
+  const fl = $('flash'); fl.classList.add('go');
+  setTimeout(() => $('banner').classList.add('show'), 500);
+  setTimeout(() => $('banner').classList.remove('show'), 6500);
 }
 function closeSpot() {
   const back = didPan ? prevCam : null;                  // ズーム前の位置へ戻す
