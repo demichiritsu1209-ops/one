@@ -53,17 +53,18 @@ body.started #hud{opacity:1}
 #list button:not(.on){color:var(--dim)}
 
 /* ---------- カード ---------- */
-#card{position:fixed;z-index:4;background:rgba(7,16,34,.74);border:1px solid var(--line);
+#card{position:fixed;left:0;top:0;z-index:4;background:rgba(7,16,34,.74);border:1px solid var(--line);
   backdrop-filter:blur(16px) saturate(1.2);-webkit-backdrop-filter:blur(16px) saturate(1.2);
   box-shadow:0 0 0 1px rgba(255,255,255,.04) inset,0 20px 60px rgba(0,0,0,.5),0 0 40px rgba(120,190,255,.12);
   border-radius:20px;padding:22px 22px 18px;overflow:auto;
-  visibility:hidden;opacity:0;transition:transform .8s cubic-bezier(.2,.8,.2,1),opacity .5s ease,visibility 0s .8s}
-#card.open{visibility:visible;opacity:1;transform:none!important;transition:transform .8s cubic-bezier(.2,.8,.2,1),opacity .5s ease}
-@media (min-width:820px){
-  #card{top:20px;right:20px;bottom:20px;width:min(400px,36vw);transform:translateX(30px)}
-}
+  visibility:hidden;opacity:0;transition:transform .35s ease,opacity .3s ease,visibility 0s .35s}
+#card.side-right{transform:translateX(-14px)}
+#card.side-left{transform:translateX(14px)}
+#card.open{visibility:visible;opacity:1;transform:none!important;transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .35s ease}
+#leader{position:fixed;z-index:4;height:1px;background:rgba(200,232,255,.7);box-shadow:0 0 6px rgba(170,220,255,.6);opacity:0;pointer-events:none;transition:opacity .35s ease}
+#leader.open{opacity:1}
 @media (max-width:819px){
-  #card{left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));max-height:52vh;max-height:52dvh;transform:translateY(40px);padding:18px 18px 14px}
+  #card{padding:16px 16px 12px}
   #cTitle{font-size:19px;margin:10px 34px 8px 0}
   #cText{font-size:14px;line-height:1.85}
   #cSrc{margin-top:12px;padding-top:10px}
@@ -135,6 +136,7 @@ body.cardopen #credit{opacity:0}
 </div>
 <div id="list" role="menu"></div>
 
+<div id="leader"></div>
 <section id="card" aria-live="polite" aria-hidden="true">
   <button id="close" aria-label="閉じる">×</button>
   <span class="tag" id="cTag"></span>
@@ -198,12 +200,6 @@ const easeOutCubic = k => 1 - Math.pow(1 - k, 3);
 const easeOutBack = k => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
 
 /* ================= 画面サイズ・カメラ ================= */
-function insets() {
-  const wide = W >= 820;
-  if (!card.classList.contains('open') && !activeSpot) return { l: 0, t: 0, r: 0, b: 0 };
-  if (wide) return { l: 0, t: 0, r: card.offsetWidth + 40, b: 0 };
-  return { l: 0, t: 40, r: 0, b: Math.min(card.offsetHeight + 16, H * 0.55) };
-}
 function computeOverview() {
   const xs = SPOTS.map(p => p.x), ys = SPOTS.map(p => p.y);
   const bx = Math.min(...xs), by = Math.min(...ys);
@@ -222,12 +218,34 @@ function introCam() {
   const sp = SPOTS[Math.min(1, N - 1)] || { x: MAP_W / 2, y: MAP_H / 2 };
   return { cx: sp.x, cy: sp.y - 30, s: ov.s * 1.55 };
 }
+function anchor(sp) {
+  // 点が画面のどこに来るか、カードを点の右・左どちらに出すか
+  const side = sp.x < MAP_W / 2 ? 'right' : 'left';
+  const fx = W >= 820 ? .30 : .20;
+  return { side, px: W * (side === 'right' ? fx : 1 - fx), py: H / 2 };
+}
 function focusCam(sp) {
-  const ins = insets();
-  const aw = W - ins.l - ins.r, ah = H - ins.t - ins.b;
+  const { px, py } = anchor(sp);
   const s = clamp(Math.max(ov.s * 1.9, 0.9), 0.2, SMAX);
-  const px = ins.l + aw / 2, py = ins.t + ah / 2;
   return { s, cx: sp.x - (px - W / 2) / s, cy: sp.y - (py - H / 2) / s };
+}
+function layoutCard(sp) {
+  const { side, px, py } = anchor(sp);
+  const gap = 36, m = 12;
+  const room = side === 'right' ? W - px - gap - m : px - gap - m;
+  const w = Math.max(200, Math.min(380, room));
+  card.style.width = w + 'px';
+  card.style.maxHeight = Math.min(H * 0.8, 640) + 'px';
+  const left = side === 'right' ? px + gap : px - gap - w;
+  card.style.left = left + 'px';
+  card.classList.toggle('side-right', side === 'right');
+  card.classList.toggle('side-left', side === 'left');
+  const h = card.offsetHeight;
+  card.style.top = clamp(py - h / 2, 64, Math.max(64, H - h - m)) + 'px';
+  const ld = $('leader');
+  ld.style.top = py + 'px';
+  ld.style.width = (gap - 14) + 'px';
+  ld.style.left = (side === 'right' ? px + 14 : left + w) + 'px';
 }
 function clampCam() {
   const m = 0.22 * Math.min(W, H);
@@ -257,7 +275,7 @@ function resize() {
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   fog.width = cv.width; fog.height = cv.height;
   computeOverview();
-  if (activeSpot) { Object.assign(cam, focusCam(activeSpot)); tween = null; }
+  if (activeSpot) { Object.assign(cam, focusCam(activeSpot)); tween = null; layoutCard(activeSpot); }
   else if (!started) Object.assign(cam, introCam());
   else if (!tween) Object.assign(cam, ov);
 }
@@ -538,26 +556,38 @@ function fillCard(sp) {
 }
 
 function openSpot(sp) {
-  if (activeSpot === sp) return;
+  if (activeSpot === sp) { closeSpot(); return; }       // 同じ点をもう一度押すと閉じる
+  const wasOpen = card.classList.contains('open');
   const now = performance.now();
   activeSpot = sp;
   if (!sp.found) { sp.found = true; updateCount(); }
   ripple(sp.x, sp.y, true, now);
-  fillCard(sp);
-  card.classList.add('open'); card.setAttribute('aria-hidden', 'false');
-  document.body.classList.add('cardopen');
   closeList();
-  typeText(sp.text);
-  requestAnimationFrame(() => flyTo(focusCam(sp), 1100));   // カード表示後の寸法でカメラを決める
+  flyTo(focusCam(sp), 1000);
+  const show = () => {
+    if (activeSpot !== sp) return;
+    fillCard(sp); layoutCard(sp);
+    card.classList.add('open'); $('leader').classList.add('open');
+    card.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('cardopen');
+    typeText(sp.text);
+  };
+  if (wasOpen) {                                         // 別の点に切り替えるときは一度閉じてから出す
+    card.classList.remove('open'); $('leader').classList.remove('open');
+    clearInterval(typeTimer); clearTimeout(typeDelay);
+    setTimeout(show, 300);
+  } else show();
 }
-function closeSpot() {
-  if (!activeSpot) return;
+function dismissCard() {                                 // カードだけ閉じる（カメラは動かさない）
+  if (!activeSpot) return false;
   activeSpot = null;
-  card.classList.remove('open'); card.setAttribute('aria-hidden', 'true');
+  card.classList.remove('open'); $('leader').classList.remove('open');
+  card.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('cardopen');
   clearInterval(typeTimer); clearTimeout(typeDelay);
-  flyTo(ov, 1200);
+  return true;
 }
+function closeSpot() { if (dismissCard()) flyTo(ov, 1100); }
 $('close').addEventListener('click', closeSpot);
 addEventListener('keydown', e => { if (e.key === 'Escape') { closeList(); closeSpot(); } });
 
@@ -620,7 +650,7 @@ cv.addEventListener('pointerdown', e => {
     tween = null;
   } else if (ptrs.size === 2) {
     const [a, b] = [...ptrs.values()];
-    pinch = { d: dist(a, b), s: cam.s }; drag = null; tween = null;
+    pinch = { d: dist(a, b), s: cam.s }; drag = null; tween = null; dismissCard();
   }
 });
 cv.addEventListener('pointermove', e => {
@@ -635,7 +665,7 @@ cv.addEventListener('pointermove', e => {
     zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, pinch.s * dist(a, b) / pinch.d);
   } else if (drag) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.moved && Math.hypot(dx, dy) > 6) { drag.moved = true; cv.classList.add('dragging'); }
+    if (!drag.moved && Math.hypot(dx, dy) > 6) { drag.moved = true; cv.classList.add('dragging'); dismissCard(); }
     if (drag.moved) { cam.cx = drag.cx - dx / cam.s; cam.cy = drag.cy - dy / cam.s; clampCam(); }
   }
 });
@@ -653,7 +683,7 @@ cv.addEventListener('pointerup', e => endPtr(e, false));
 cv.addEventListener('pointercancel', e => endPtr(e, true));
 cv.addEventListener('pointerleave', () => { hoverSpot = null; cv.classList.remove('pointing'); });
 cv.addEventListener('wheel', e => {
-  e.preventDefault(); tween = null;
+  e.preventDefault(); tween = null; dismissCard();
   zoomAt(e.clientX, e.clientY, cam.s * Math.exp(-e.deltaY * 0.0014));
 }, { passive: false });
 
