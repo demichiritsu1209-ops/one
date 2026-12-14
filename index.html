@@ -222,21 +222,14 @@ function introCam() {
 let activePlan = null, didPan = false, prevCam = null;
 const GAP = 36, EDGE = 12;
 function plan(sp) {
-  // 今の画面位置のまま点の横に出せるか調べる。無理なら点を画面の端寄りに動かす
-  const minW = W >= 820 ? 300 : 230;
-  const [sx, sy] = toScreen(sp.x, sp.y);
-  const roomR = W - sx - GAP - EDGE, roomL = sx - GAP - EDGE;
-  const yOk = sy > 90 && sy < H - 90;
-  if (yOk && (roomR >= minW || roomL >= minW)) {
-    const side = (roomR >= minW && (roomR >= roomL || roomL < minW)) ? 'right' : 'left';
-    return { side, px: sx, py: sy, pan: false };
-  }
+  // 点を画面の左寄り／右寄りに置き、空いた側にカードを出す（地図の左半分の点は右に、右半分の点は左に）
   const side = sp.x < MAP_W / 2 ? 'right' : 'left';
   const fx = W >= 820 ? .30 : .20;
   return { side, px: W * (side === 'right' ? fx : 1 - fx), py: H / 2, pan: true };
 }
 function panCam(sp, p) {
-  return { s: cam.s, cx: sp.x - (p.px - W / 2) / cam.s, cy: sp.y - (p.py - H / 2) / cam.s };
+  const s = clamp(Math.max(cam.s, ov.s * 1.9, 0.9), 0.2, SMAX);   // ズームイン（すでに寄っていればそのまま）
+  return { s, cx: sp.x - (p.px - W / 2) / s, cy: sp.y - (p.py - H / 2) / s };
 }
 function layoutCard(p) {
   const { side, px, py } = p;
@@ -576,10 +569,10 @@ function openSpot(sp) {
   closeList();
   const p = plan(sp);
   let wait = 0;
-  if (p.pan) {                                           // 画面に収まらないときだけ、その分だけ地図をずらす
+  if (p.pan) {                                           // 点へズームする
     if (!didPan) { prevCam = { ...cam }; didPan = true; }
-    flyTo(panCam(sp, p), 800);
-    wait = 780;
+    flyTo(panCam(sp, p), 950);
+    wait = 720;                                          // ズームがほぼ終わるころに広げる
   }
   const show = () => {
     if (activeSpot !== sp) return;
@@ -607,7 +600,7 @@ function dismissCard() {                                 // カードだけ閉�
   return true;
 }
 function closeSpot() {
-  const back = didPan ? prevCam : null;                  // ずらしていた場合だけ元の位置へ戻す
+  const back = didPan ? prevCam : null;                  // ズーム前の位置へ戻す
   if (dismissCard() && back) flyTo(back, 900);
 }
 $('close').addEventListener('click', closeSpot);
