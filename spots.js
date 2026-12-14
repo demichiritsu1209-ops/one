@@ -6,6 +6,8 @@
   name     … 点の名前（カードの見出しにもなる）
   tag      … カード上部の分類ラベル
   seasons  … 見られる季節（春/夏/秋/冬）
+  image    … 画像のパス（任意。images フォルダに入れる。横長に切り抜いて表示されます）
+  imageAlt … 画像の説明文（任意）
   text     … 本文
   sources  … 出典（ラベルとURL）
 */
@@ -26,6 +28,8 @@ window.SPOTS = [
   {
     id: 'kawaguchi',
     name: 'ユリカモメ',
+    image: 'images/yurikamome.jpg',
+    imageAlt: '飛ぶユリカモメ',
     x: 652, y: 318,
     tag: '野鳥',
     seasons: ['冬', '春'],
