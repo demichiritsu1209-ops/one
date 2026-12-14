@@ -57,12 +57,13 @@ body.started #hud{opacity:1}
   backdrop-filter:blur(16px) saturate(1.2);-webkit-backdrop-filter:blur(16px) saturate(1.2);
   box-shadow:0 0 0 1px rgba(255,255,255,.04) inset,0 20px 60px rgba(0,0,0,.5),0 0 40px rgba(120,190,255,.12);
   border-radius:20px;padding:22px 22px 18px;overflow:auto;
-  visibility:hidden;opacity:0;transition:transform .35s ease,opacity .3s ease,visibility 0s .35s}
-#card.side-right{transform:translateX(-14px)}
-#card.side-left{transform:translateX(14px)}
-#card.open{visibility:visible;opacity:1;transform:none!important;transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .35s ease}
-#leader{position:fixed;z-index:4;height:1px;background:rgba(200,232,255,.7);box-shadow:0 0 6px rgba(170,220,255,.6);opacity:0;pointer-events:none;transition:opacity .35s ease}
-#leader.open{opacity:1}
+  visibility:hidden;opacity:0;transform:scale(.1);transform-origin:var(--ox,0) var(--oy,50%);
+  transition:transform .26s ease,opacity .2s ease,visibility 0s .26s}
+#card.open{visibility:visible;opacity:1;transform:none;
+  transition:transform .42s cubic-bezier(.2,.9,.25,1.06),opacity .25s ease}
+#leader{position:fixed;z-index:4;height:1px;background:rgba(200,232,255,.8);box-shadow:0 0 6px rgba(170,220,255,.6);
+  pointer-events:none;opacity:0;transform:scaleX(0);transform-origin:var(--lo,left) center;transition:transform .2s ease,opacity .2s ease}
+#leader.open{opacity:1;transform:scaleX(1);transition:transform .3s ease,opacity .15s ease}
 @media (max-width:819px){
   #card{padding:16px 16px 12px}
   #cTitle{font-size:19px;margin:10px 34px 8px 0}
@@ -218,33 +219,43 @@ function introCam() {
   const sp = SPOTS[Math.min(1, N - 1)] || { x: MAP_W / 2, y: MAP_H / 2 };
   return { cx: sp.x, cy: sp.y - 30, s: ov.s * 1.55 };
 }
-function anchor(sp) {
-  // 点が画面のどこに来るか、カードを点の右・左どちらに出すか
+let activePlan = null, didPan = false, prevCam = null;
+const GAP = 36, EDGE = 12;
+function plan(sp) {
+  // 今の画面位置のまま点の横に出せるか調べる。無理なら点を画面の端寄りに動かす
+  const minW = W >= 820 ? 300 : 230;
+  const [sx, sy] = toScreen(sp.x, sp.y);
+  const roomR = W - sx - GAP - EDGE, roomL = sx - GAP - EDGE;
+  const yOk = sy > 90 && sy < H - 90;
+  if (yOk && (roomR >= minW || roomL >= minW)) {
+    const side = (roomR >= minW && (roomR >= roomL || roomL < minW)) ? 'right' : 'left';
+    return { side, px: sx, py: sy, pan: false };
+  }
   const side = sp.x < MAP_W / 2 ? 'right' : 'left';
   const fx = W >= 820 ? .30 : .20;
-  return { side, px: W * (side === 'right' ? fx : 1 - fx), py: H / 2 };
+  return { side, px: W * (side === 'right' ? fx : 1 - fx), py: H / 2, pan: true };
 }
-function focusCam(sp) {
-  const { px, py } = anchor(sp);
-  const s = clamp(Math.max(ov.s * 1.9, 0.9), 0.2, SMAX);
-  return { s, cx: sp.x - (px - W / 2) / s, cy: sp.y - (py - H / 2) / s };
+function panCam(sp, p) {
+  return { s: cam.s, cx: sp.x - (p.px - W / 2) / cam.s, cy: sp.y - (p.py - H / 2) / cam.s };
 }
-function layoutCard(sp) {
-  const { side, px, py } = anchor(sp);
-  const gap = 36, m = 12;
-  const room = side === 'right' ? W - px - gap - m : px - gap - m;
+function layoutCard(p) {
+  const { side, px, py } = p;
+  const room = side === 'right' ? W - px - GAP - EDGE : px - GAP - EDGE;
   const w = Math.max(200, Math.min(380, room));
   card.style.width = w + 'px';
   card.style.maxHeight = Math.min(H * 0.8, 640) + 'px';
-  const left = side === 'right' ? px + gap : px - gap - w;
+  const left = side === 'right' ? px + GAP : px - GAP - w;
   card.style.left = left + 'px';
-  card.classList.toggle('side-right', side === 'right');
-  card.classList.toggle('side-left', side === 'left');
   const h = card.offsetHeight;
-  card.style.top = clamp(py - h / 2, 64, Math.max(64, H - h - m)) + 'px';
+  const top = clamp(py - h / 2, 64, Math.max(64, H - h - EDGE));
+  card.style.top = top + 'px';
+  // 点の位置を起点にして広がる
+  card.style.setProperty('--ox', side === 'right' ? '0%' : '100%');
+  card.style.setProperty('--oy', clamp(py - top, 0, h) + 'px');
   const ld = $('leader');
+  ld.style.setProperty('--lo', side === 'right' ? 'left' : 'right');
   ld.style.top = py + 'px';
-  ld.style.width = (gap - 14) + 'px';
+  ld.style.width = (GAP - 14) + 'px';
   ld.style.left = (side === 'right' ? px + 14 : left + w) + 'px';
 }
 function clampCam() {
@@ -275,7 +286,7 @@ function resize() {
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   fog.width = cv.width; fog.height = cv.height;
   computeOverview();
-  if (activeSpot) { Object.assign(cam, focusCam(activeSpot)); tween = null; layoutCard(activeSpot); }
+  if (activeSpot) { activePlan = plan(activeSpot); layoutCard(activePlan); }
   else if (!started) Object.assign(cam, introCam());
   else if (!tween) Object.assign(cam, ov);
 }
@@ -563,31 +574,42 @@ function openSpot(sp) {
   if (!sp.found) { sp.found = true; updateCount(); }
   ripple(sp.x, sp.y, true, now);
   closeList();
-  flyTo(focusCam(sp), 1000);
+  const p = plan(sp);
+  let wait = 0;
+  if (p.pan) {                                           // 画面に収まらないときだけ、その分だけ地図をずらす
+    if (!didPan) { prevCam = { ...cam }; didPan = true; }
+    flyTo(panCam(sp, p), 800);
+    wait = 780;
+  }
   const show = () => {
     if (activeSpot !== sp) return;
-    fillCard(sp); layoutCard(sp);
+    activePlan = p;
+    fillCard(sp); layoutCard(p);
     card.classList.add('open'); $('leader').classList.add('open');
     card.setAttribute('aria-hidden', 'false');
     document.body.classList.add('cardopen');
     typeText(sp.text);
   };
-  if (wasOpen) {                                         // 別の点に切り替えるときは一度閉じてから出す
+  if (wasOpen) {
     card.classList.remove('open'); $('leader').classList.remove('open');
     clearInterval(typeTimer); clearTimeout(typeDelay);
-    setTimeout(show, 300);
-  } else show();
+    wait = Math.max(wait, 280);
+  }
+  if (wait) setTimeout(show, wait); else show();
 }
 function dismissCard() {                                 // カードだけ閉じる（カメラは動かさない）
   if (!activeSpot) return false;
-  activeSpot = null;
+  activeSpot = null; activePlan = null; didPan = false;
   card.classList.remove('open'); $('leader').classList.remove('open');
   card.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('cardopen');
   clearInterval(typeTimer); clearTimeout(typeDelay);
   return true;
 }
-function closeSpot() { if (dismissCard()) flyTo(ov, 1100); }
+function closeSpot() {
+  const back = didPan ? prevCam : null;                  // ずらしていた場合だけ元の位置へ戻す
+  if (dismissCard() && back) flyTo(back, 900);
+}
 $('close').addEventListener('click', closeSpot);
 addEventListener('keydown', e => { if (e.key === 'Escape') { closeList(); closeSpot(); } });
 
