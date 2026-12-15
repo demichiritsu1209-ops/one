@@ -167,7 +167,6 @@ body.finale #vignette{opacity:.25}
     <h1>御前浜・香櫨園浜</h1>
     <p class="lead">白い点をタップすると、<br>浜の生きものや自然現象の情報が見られます。</p>
     <button id="start" disabled>読み込み中</button>
-    <p class="note">内容は公開資料をもとにした解説です</p>
   </div>
 </div>
 
@@ -573,6 +572,7 @@ function fillCard(sp) {
   $('cTag').textContent = sp.tag || '';
   $('cTitle').textContent = sp.name;
   const ss = $('cSeasons'); ss.innerHTML = '<small>見られる季節</small>';
+  ss.style.display = (sp.seasons && sp.seasons.length) ? '' : 'none';   // 季節が関係ない点は表示しない
   ['春', '夏', '秋', '冬'].forEach(s => {
     const d = document.createElement('span'); d.className = 's' + ((sp.seasons || []).includes(s) ? ' on' : ''); d.textContent = s; ss.appendChild(d);
   });
@@ -634,7 +634,7 @@ function startFinale() {
   SPOTS.forEach((sp, i) => setTimeout(() => ripple(sp.x, sp.y, true, performance.now()), i * 150));
   const fl = $('flash'); fl.classList.add('go');
   setTimeout(() => $('banner').classList.add('show'), 500);
-  setTimeout(() => $('banner').classList.remove('show'), 6500);
+  setTimeout(() => $('banner').classList.remove('show'), 3000);
 }
 function closeSpot() {
   const back = didPan ? prevCam : null;                  // ズーム前の位置へ戻す
