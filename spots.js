@@ -43,6 +43,8 @@ window.SPOTS = [
   },
   {
     name: '香露園浜',
+    image: 'images/koroen.jpg',
+    imageAlt: '香櫨園浜の遊歩道と砂浜',
     x: 445, y: 262,
     tag: '自然海岸',
     text:
@@ -55,6 +57,8 @@ window.SPOTS = [
   },
   {
     name: '御前浜',
+    image: 'images/omaehama.jpg',
+    imageAlt: '御前浜の砂浜',
     x: 860, y: 400,
     tag: '渡り鳥・貝・カニ',
     text:
@@ -67,6 +71,8 @@ window.SPOTS = [
   },
   {
     name: 'ハマダイコン',
+    image: 'images/hamadaikon.jpg',
+    imageAlt: 'ハマダイコンの花',
     x: 1075, y: 505,
     tag: '海浜植物',
     seasons: ['春'],
